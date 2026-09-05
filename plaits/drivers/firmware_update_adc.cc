@@ -28,9 +28,27 @@
 
 #include "plaits/drivers/firmware_update_adc.h"
 
+#if defined(PLAITSHW_BRAINS)
+#include <stm32h7xx.h>
+#else
 #include <stm32f37x_conf.h>
+#endif
 
 namespace plaits {
+
+#if defined(PLAITSHW_BRAINS)
+
+void FirmwareUpdateAdc::Init() {
+  values_[0] = values_[1] = 0;
+}
+
+void FirmwareUpdateAdc::DeInit() {
+}
+
+void FirmwareUpdateAdc::Convert() {
+}
+
+#else
 
 void FirmwareUpdateAdc::Init() {
   // Enable ADC clock.
@@ -107,5 +125,7 @@ void FirmwareUpdateAdc::DeInit() {
 void FirmwareUpdateAdc::Convert() {
   ADC_SoftwareStartConv(ADC1);
 }
+
+#endif  // PLAITSHW_BRAINS
 
 }  // namespace plaits

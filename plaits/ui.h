@@ -93,11 +93,15 @@ class Ui {
   }
 
   uint8_t HandleFactoryTestingRequest(uint8_t command);
-  
+
+#if defined(PLAITSHW_BRAINS)
+  void UpdateDisplay();
+#endif
+
  private:
   void UpdateLEDs();
   void ReadSwitches();
-  void ProcessPotsHiddenParameters();
+ void ProcessPotsHiddenParameters();
   void LoadState();
   void SaveState();
   void DetectNormalization();
@@ -148,6 +152,13 @@ class Ui {
   
   int active_engine_;
   bool enable_alt_navigation_;
+
+#if defined(PLAITSHW_BRAINS)
+  int display_last_engine_;
+  int display_last_mode_;
+  int display_last_patch_index_;
+  uint32_t display_last_tick_;
+#endif
   
   float cv_c1_;  // For calibration
   

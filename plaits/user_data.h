@@ -56,8 +56,12 @@ inline void FLASH_ProgramWord(uint32_t address, uint32_t word) {
 
 #else
 
+#if defined(PLAITSHW_BRAINS)
+#include <stm32h7xx.h>
+#else
 #include <stm32f37x_conf.h>
 #include "stmlib/system/flash_programming.h"
+#endif
 
 #endif  // TEST
 
@@ -79,16 +83,26 @@ class UserData {
   }
 #else
   inline const uint8_t* ptr(int slot) const {
+#if defined(PLAITSHW_BRAINS)
+    (void)slot;
+    return NULL;
+#else
     const uint8_t* data = (const uint8_t*)(ADDRESS);
     if (data[SIZE - 2] == 'U' && data[SIZE - 1] == (' ' + slot)) {
       return data;
     } else {
       return NULL;
     }
+#endif
   }
 #endif  // TEST
   
   inline bool Save(uint8_t* rx_buffer, int slot) {
+#if defined(PLAITSHW_BRAINS)
+    (void)rx_buffer;
+    (void)slot;
+    return false;
+#else
     if (slot < rx_buffer[SIZE - 2] || slot > rx_buffer[SIZE - 1]) {
       return false;
     }
@@ -108,6 +122,7 @@ class UserData {
       FLASH_ProgramWord(i, *words++);
     }
     return true;
+#endif
   }
 };
 

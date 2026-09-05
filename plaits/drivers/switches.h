@@ -31,7 +31,12 @@
 
 #include "stmlib/stmlib.h"
 
+#if defined(PLAITSHW_BRAINS)
+#include <stm32h7xx.h>
+#include "plaits/drivers/brains_pins.h"
+#else
 #include <stm32f37x_conf.h>
+#endif
 
 namespace plaits {
 
@@ -62,6 +67,15 @@ class Switches {
   }
   
   inline bool pressed_immediate(Switch s) const {
+#if defined(PLAITSHW_BRAINS)
+    if (s == SWITCH_ROW_1) {
+      return !(GPIOD->IDR & kBrainsButtonLeftPin);
+    } else if (s == SWITCH_ROW_2) {
+      return !(GPIOD->IDR & kBrainsButtonRightPin);
+    } else {
+      return false;
+    }
+#else
     if (s == SWITCH_ROW_1) {
       return !GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_7);
     } else if (s == SWITCH_ROW_2) {
@@ -69,6 +83,7 @@ class Switches {
     } else {
       return false;
     }
+#endif
   }
   
  private:

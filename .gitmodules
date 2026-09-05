@@ -6,10 +6,13 @@
 	url = https://github.com/pichenettes/avrilx.git
 [submodule "stmlib"]
 	path = stmlib
-	url = https://github.com/pichenettes/stmlib.git
+	url = https://github.com/fourlexboehm/stmlib.git
 [submodule "stm_audio_bootloader"]
 	path = stm_audio_bootloader
 	url = https://github.com/pichenettes/stm-audio-bootloader.git
 [submodule "avr_audio_bootloader"]
 	path = avr_audio_bootloader
 	url = https://github.com/pichenettes/avr-audio-bootloader.git
+[submodule "plaits/third_party/tinyusb"]
+	path = plaits/third_party/tinyusb
+	url = https://github.com/hathach/tinyusb.git

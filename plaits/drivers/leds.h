@@ -69,4 +69,10 @@ class Leds {
 
 }  // namespace plaits
 
+#if defined(PLAITSHW_BRAINS)
+// GPIO test functions for finding correct latch pin
+const char* Leds_GetCurrentTestPin();
+void Leds_NextTestPin();
+#endif
+
 #endif  // PLAITS_DRIVERS_LEDS_H_

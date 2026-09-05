@@ -40,8 +40,22 @@
 # Build directory
 build
 
+# IDE / editor state
+.idea/
+
+# Python bytecode caches
+__pycache__/
+
+# Vendor updaters and firmware dumps (never commit stock images)
+*.exe
+plaits/brains/*.bin
+plaits/brains/*.hex
+plaits/*.bin
+
 # BETA Layout variants
 *_beta.sch
 *_BETA.sch
 *_beta.brd
 *_BETA.brd
+brains.rep
+brains.gpr

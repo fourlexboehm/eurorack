@@ -31,7 +31,9 @@
 
 #include "stmlib/stmlib.h"
 
+#if !defined(PLAITSHW_BRAINS)
 #include <stm32f37x_conf.h>
+#endif
 
 namespace plaits {
 
@@ -43,19 +45,35 @@ class DebugPort {
   void Init();
   
   bool writable() {
+#if defined(PLAITSHW_BRAINS)
+    return false;
+#else
     return USART3->ISR & USART_FLAG_TXE;
+#endif
   }
   
   bool readable() {
+#if defined(PLAITSHW_BRAINS)
+    return false;
+#else
     return USART3->ISR & USART_FLAG_RXNE;
+#endif
   }
   
   void Write(uint8_t byte) {
+#if defined(PLAITSHW_BRAINS)
+    (void)byte;
+#else
     USART3->TDR = byte;
+#endif
   }
   
   uint8_t Read() {
+#if defined(PLAITSHW_BRAINS)
+    return 0;
+#else
     return USART3->RDR;
+#endif
   }
   
  private:

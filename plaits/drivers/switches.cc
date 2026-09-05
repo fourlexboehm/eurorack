@@ -30,10 +30,47 @@
 
 #include <algorithm>
 
+#if defined(PLAITSHW_BRAINS)
+#include <stm32h7xx_hal.h>
+#include "plaits/drivers/brains_pins.h"
+#endif
+
 namespace plaits {
 
 using namespace std;
 
+#if defined(PLAITSHW_BRAINS)
+struct SwitchDefinition {
+  GPIO_TypeDef* gpio;
+  uint32_t pin_mask;
+};
+
+const SwitchDefinition switch_definitions[] = {
+  { GPIOD, kBrainsButtonLeftPin },
+  { GPIOD, kBrainsButtonRightPin },
+};
+
+void Switches::Init() {
+  __HAL_RCC_GPIOD_CLK_ENABLE();
+
+  GPIO_InitTypeDef gpio_init = {0};
+  gpio_init.Pin = kBrainsButtonLeftPin | kBrainsButtonRightPin;
+  gpio_init.Mode = GPIO_MODE_INPUT;
+  gpio_init.Pull = GPIO_PULLUP;
+  gpio_init.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOD, &gpio_init);
+
+  fill(&switch_state_[0], &switch_state_[SWITCH_LAST], 0xff);
+}
+
+void Switches::Debounce() {
+  for (int i = 0; i < SWITCH_LAST; ++i) {
+    const SwitchDefinition& definition = switch_definitions[i];
+    uint32_t value = (definition.gpio->IDR & definition.pin_mask) ? 1u : 0u;
+    switch_state_[i] = (switch_state_[i] << 1) | value;
+  }
+}
+#else
 struct SwitchDefinition {
   GPIO_TypeDef* gpio;
   uint16_t pin;
@@ -68,5 +105,6 @@ void Switches::Debounce() {
         GPIO_ReadInputDataBit(definition.gpio, definition.pin);
   }
 }
+#endif
 
 }  // namespace plaits

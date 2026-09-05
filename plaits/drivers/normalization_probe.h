@@ -31,7 +31,9 @@
 
 #include "stmlib/stmlib.h"
 
+#if !defined(PLAITSHW_BRAINS)
 #include <stm32f37x_conf.h>
+#endif
 
 namespace plaits {
 
@@ -41,6 +43,9 @@ class NormalizationProbe {
   ~NormalizationProbe() { }
   
   static inline void Init() {
+#if defined(PLAITSHW_BRAINS)
+    // Normalization probe pin not mapped yet.
+#else
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA, ENABLE);
   
     GPIO_InitTypeDef gpio_init;
@@ -50,9 +55,13 @@ class NormalizationProbe {
     gpio_init.GPIO_PuPd = GPIO_PuPd_NOPULL;
     gpio_init.GPIO_Pin = GPIO_Pin_9;
     GPIO_Init(GPIOA, &gpio_init);
+#endif
   }
   
   void Disable() {
+#if defined(PLAITSHW_BRAINS)
+    // Normalization probe pin not mapped yet.
+#else
     GPIO_InitTypeDef gpio_init;
     gpio_init.GPIO_Mode = GPIO_Mode_IN;
     gpio_init.GPIO_OType = GPIO_OType_PP;
@@ -60,14 +69,19 @@ class NormalizationProbe {
     gpio_init.GPIO_PuPd = GPIO_PuPd_NOPULL;
     gpio_init.GPIO_Pin = GPIO_Pin_9;
     GPIO_Init(GPIOA, &gpio_init);
+#endif
   }
   
   static inline void High() {
+#if !defined(PLAITSHW_BRAINS)
     GPIOA->BSRR = GPIO_Pin_9;
+#endif
   }
   
   static inline void Low() {
+#if !defined(PLAITSHW_BRAINS)
     GPIOA->BRR = GPIO_Pin_9;
+#endif
   }
   
   static inline void Write(bool value) {

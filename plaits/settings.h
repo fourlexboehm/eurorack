@@ -63,6 +63,23 @@ struct State {
   enum { tag = 0x54415453 };  // STAT
 };
 
+#if defined(PLAITSHW_BRAINS)
+class DummyChunkStorage {
+ public:
+  DummyChunkStorage() { }
+  ~DummyChunkStorage() { }
+
+  bool Init(PersistentData* persistent_data, State* state) {
+    (void)persistent_data;
+    (void)state;
+    return false;
+  }
+
+  void SavePersistentData() { }
+  void SaveState() { }
+};
+#endif
+
 class Settings {
  public:
   Settings() { }
@@ -92,12 +109,16 @@ class Settings {
  private:
   PersistentData persistent_data_;
   State state_;
-  
+
+#if defined(PLAITSHW_BRAINS)
+  DummyChunkStorage chunk_storage_;
+#else
   stmlib::ChunkStorage<
       0x08004000,
       0x08007000,
       PersistentData,
       State> chunk_storage_;
+#endif
   
   DISALLOW_COPY_AND_ASSIGN(Settings);
 };

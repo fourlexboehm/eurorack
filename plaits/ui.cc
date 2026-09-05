@@ -32,13 +32,163 @@
 
 #include "stmlib/dsp/dsp.h"
 #include "stmlib/system/system_clock.h"
+#include "plaits/resources.h"
+
+#if defined(PLAITSHW_BRAINS)
+#include <stm32h7xx_hal.h>
+#include <stm32h7xx.h>
+#include <stdio.h>
+
+#include "plaits/drivers/brains_oled.h"
+#endif
 
 namespace plaits {
   
 using namespace std;
 using namespace stmlib;
 
+extern bool g_brains_show_audio_debug;
+extern volatile uint32_t g_audio_last_cycles;
+extern volatile uint32_t g_audio_max_cycles;
+extern volatile uint32_t g_audio_over_budget_count;
+extern volatile uint32_t g_audio_callback_count;
+extern volatile uint32_t g_dma2_both_flags_count;
+extern volatile uint32_t g_dma2_error_flags_count;
+extern volatile int16_t g_brains_scope_frames[2][128];
+extern volatile uint32_t g_brains_scope_ready_frame;
+
 static const int32_t kLongPressTime = 2000;
+
+#if defined(PLAITSHW_BRAINS)
+namespace {
+
+BrainsOled brains_oled;
+
+const char* kEngineLabels[kMaxEngines] = {
+  "VA VCF",
+  "PHASED",
+  "6OP A",
+  "6OP B",
+  "6OP C",
+  "WVTERR",
+  "STRMCH",
+  "CHIP",
+  "VIRTUAL",
+  "WSHAPE",
+  "FM",
+  "GRAIN",
+  "ADDIT",
+  "WAVTBL",
+  "CHORD",
+  "SPEECH",
+  "SWARM",
+  "NOISE",
+  "PARTCL",
+  "STRING",
+  "MODAL",
+  "BASSDR",
+  "SNARE",
+  "HIHAT",
+};
+
+const char* ModeLabel(UiMode mode) {
+  switch (mode) {
+    case UI_MODE_CALIBRATION_C1:
+      return "CAL C1";
+    case UI_MODE_CALIBRATION_C3:
+      return "CAL C3";
+    case UI_MODE_ERROR:
+      return "ERROR";
+    case UI_MODE_TEST:
+      return "TEST";
+    case UI_MODE_DISPLAY_ALTERNATE_PARAMETERS:
+      return "ALT PRM";
+    case UI_MODE_DISPLAY_OCTAVE:
+      return "OCTAVE";
+    case UI_MODE_DISPLAY_DATA_TRANSFER_PROGRESS:
+      return "XFER";
+    default:
+      return NULL;
+  }
+}
+
+int SixOpPatchIndex(float harmonics) {
+  harmonics *= 1.02f;
+  CONSTRAIN(harmonics, 0.0f, 1.0f);
+  int index = static_cast<int>(harmonics * 32.0f);
+  CONSTRAIN(index, 0, 31);
+  return index;
+}
+
+void CopyTrimmedPatchLabel(
+    const uint8_t* src,
+    size_t src_size,
+    char* dst,
+    size_t dst_size) {
+  if (!dst || !dst_size) {
+    return;
+  }
+
+  size_t max_copy = min(src_size, dst_size - 1);
+  for (size_t i = 0; i < max_copy; ++i) {
+    uint8_t c = src[i] & 0x7f;
+    dst[i] = (c >= 32 && c <= 126) ? static_cast<char>(c) : ' ';
+  }
+  dst[max_copy] = '\0';
+
+  while (max_copy && dst[max_copy - 1] == ' ') {
+    dst[--max_copy] = '\0';
+  }
+}
+
+int BuildPatchLabel(
+    const Patch& patch,
+    const Modulations& modulations,
+    UiMode mode,
+    float data_transfer_progress,
+    char* label,
+    size_t label_size) {
+  if (mode == UI_MODE_DISPLAY_DATA_TRANSFER_PROGRESS) {
+    if (data_transfer_progress < 0.0f) {
+      snprintf(label, label_size, "ERR");
+      return -2;
+    }
+    if (data_transfer_progress >= 1.0f) {
+      snprintf(label, label_size, "DONE");
+      return 100;
+    }
+    int percent = static_cast<int>(data_transfer_progress * 100.0f + 0.5f);
+    CONSTRAIN(percent, 0, 99);
+    snprintf(label, label_size, "%02d%%", percent);
+    return percent;
+  }
+
+  int engine = patch.engine;
+  CONSTRAIN(engine, 0, kMaxEngines - 1);
+  if (engine < 2 || engine > 4) {
+    snprintf(label, label_size, "N/A");
+    return -1;
+  }
+
+  const uint8_t* bank = fm_patches_table[engine - 2];
+  if (!bank) {
+    snprintf(label, label_size, "N/A");
+    return -1;
+  }
+
+  float harmonics = patch.harmonics + modulations.harmonics;
+  int patch_index = SixOpPatchIndex(harmonics);
+  const uint8_t* patch_data = bank + patch_index * 128;
+  CopyTrimmedPatchLabel(&patch_data[118], 10, label, label_size);
+
+  if (!label[0]) {
+    snprintf(label, label_size, "N/A");
+  }
+  return patch_index;
+}
+
+}  // namespace
+#endif
 
 void Ui::Init(Patch* patch, Modulations* modulations, Settings* settings) {
   patch_ = patch;
@@ -83,6 +233,11 @@ void Ui::Init(Patch* patch, Modulations* modulations, Settings* settings) {
       &patch->frequency_modulation_amount, NULL, 0.005f, 2.0f, -1.0f);
   pots_[POTS_ADC_CHANNEL_MORPH_ATTENUVERTER].Init(
       &patch->morph_modulation_amount, NULL, 0.005f, 2.0f, -1.0f);
+
+#if defined(PLAITSHW_BRAINS)
+  // Ensure main pots start tracking immediately (no leftover Lock state).
+  RealignPots();
+#endif
   
   // Keep track of the agreement between the random sequence sent to the 
   // switch and the value read by the ADC.
@@ -103,6 +258,16 @@ void Ui::Init(Patch* patch, Modulations* modulations, Settings* settings) {
   pitch_lp_ = 0.0f;
   pitch_lp_calibration_ = 0.0f;
   data_transfer_progress_ = 0.0f;
+
+#if defined(PLAITSHW_BRAINS)
+  display_last_engine_ = -1;
+  display_last_mode_ = -1;
+  display_last_patch_index_ = -1;
+  display_last_tick_ = 0;
+  brains_oled.Init();
+  brains_oled.Clear();
+  brains_oled.Update();
+#endif
 }
 
 void Ui::LoadState() {
@@ -139,7 +304,7 @@ uint32_t Ui::BankToColor(int bank, bool color_blind, int pwm_counter) {
 void Ui::UpdateLEDs() {
   leds_.Clear();
   ++pwm_counter_;
-  
+
   int pwm_counter = pwm_counter_ & 15;
   int triangle = (pwm_counter_ >> 4) & 31;
   triangle = triangle < 16 ? triangle : 31 - triangle;
@@ -272,6 +437,16 @@ void Ui::UpdateLEDs() {
 void Ui::Navigate(int button) {
   ignore_release_[0] = ignore_release_[1] = true;
   RealignPots();
+#if defined(PLAITSHW_BRAINS)
+  int bank = patch_->engine / 8;
+  int model = patch_->engine % 8;
+  if (button == 0) {
+    bank = (bank + 1) % 3;
+  } else {
+    model = (model + 1) % 8;
+  }
+  patch_->engine = bank * 8 + model;
+#else
   if (enable_alt_navigation_) {
     uint8_t increment = button == 0 ? 23 : 1;
     patch_->engine = (patch_->engine + increment) % 24;
@@ -282,6 +457,7 @@ void Ui::Navigate(int button) {
     int cycle = new_bank == current_bank ? 1 : 0;
     patch_->engine = new_bank * 8 + (engine + cycle) % 8;
   }
+#endif
   
   SaveState();
 }
@@ -304,6 +480,9 @@ void Ui::ReadSwitches() {
           }
         }
         
+        // Hold a button while moving its associated pots to edit the hidden
+        // parameters. On Brains, BANK + TIMBRE edits LPG colour and
+        // BANK + MORPH edits envelope decay/ring time.
         if (switches_.just_pressed(Switch(0))) {
           pots_[POTS_ADC_CHANNEL_TIMBRE_POT].Lock();
           pots_[POTS_ADC_CHANNEL_MORPH_POT].Lock();
@@ -341,8 +520,12 @@ void Ui::ReadSwitches() {
           press_time_[0] = press_time_[1] = 0;
           mode_ = UI_MODE_DISPLAY_OCTAVE;
         }
-        
-        if ((switches_.released(Switch(0)) && !ignore_release_[0] && press_time_[1] > 0) || (switches_.released(Switch(1)) && !ignore_release_[1] && press_time_[0] > 0)) {
+
+#if !defined(PLAITSHW_BRAINS)
+        if ((switches_.released(Switch(0)) && !ignore_release_[0] &&
+             press_time_[1] > 0) ||
+            (switches_.released(Switch(1)) && !ignore_release_[1] &&
+             press_time_[0] > 0)) {
           ignore_release_[0] = ignore_release_[1] = true;
           RealignPots();
           enable_alt_navigation_ = !enable_alt_navigation_;
@@ -352,6 +535,14 @@ void Ui::ReadSwitches() {
         } else if (switches_.released(Switch(1)) && !ignore_release_[1]) {
           Navigate(1);
         }
+#else
+        // Brains uses dedicated BANK and MODEL navigation buttons.
+        if (switches_.released(Switch(0)) && !ignore_release_[0]) {
+          Navigate(0);
+        } else if (switches_.released(Switch(1)) && !ignore_release_[1]) {
+          Navigate(1);
+        }
+#endif
       }
       break;
       
@@ -423,6 +614,17 @@ const CvAdcChannel Ui::normalized_channels_[] = {
 };
 
 void Ui::DetectNormalization() {
+#if defined(PLAITSHW_BRAINS)
+  // Brains hardware provides five dedicated ADC3 sense inputs classified
+  // at 0xe000. Sense order is TRIGGER, LEVEL, TIMBRE, FM, MORPH.
+  modulations_->frequency_patched = cv_adc_.jack_patched(CV_ADC_CHANNEL_FM);
+  modulations_->timbre_patched = cv_adc_.jack_patched(CV_ADC_CHANNEL_TIMBRE);
+  modulations_->morph_patched = cv_adc_.jack_patched(CV_ADC_CHANNEL_MORPH);
+  modulations_->trigger_patched = cv_adc_.jack_patched(CV_ADC_CHANNEL_TRIGGER);
+  modulations_->level_patched = cv_adc_.jack_patched(CV_ADC_CHANNEL_LEVEL);
+  return;
+#endif
+
   bool expected_value = normalization_probe_state_ >> 31;
   for (int i = 0; i < kNumNormalizedChannels; ++i) {
     CvAdcChannel channel = normalized_channels_[i];
@@ -457,7 +659,7 @@ void Ui::Poll() {
     destination[i] = settings_->calibration_data(i).Transform(
         cv_adc_.float_value(CvAdcChannel(i)));
   }
-  
+
   ONE_POLE(pitch_lp_, modulations_->note, 0.7f);
   modulations_->note = pitch_lp_;
   
@@ -499,6 +701,106 @@ void Ui::Poll() {
     patch_->note = fine + static_cast<float>(octave) * 12.0f;
   }
 }
+
+#if defined(PLAITSHW_BRAINS)
+void Ui::UpdateDisplay() {
+  const uint32_t now = HAL_GetTick();
+  if ((now - display_last_tick_) < 40) {
+    return;
+  }
+  display_last_tick_ = now;
+
+  if (g_brains_show_audio_debug) {
+    char line0[16];
+    char line1[16];
+    char line2[16];
+    snprintf(
+        line0,
+        sizeof(line0),
+        "MX %luk",
+        static_cast<unsigned long>(g_audio_max_cycles / 1000u));
+    snprintf(
+        line1,
+        sizeof(line1),
+        "OV %lu C%lu",
+        static_cast<unsigned long>(g_audio_over_budget_count),
+        static_cast<unsigned long>(g_audio_callback_count / 1000u));
+    snprintf(
+        line2,
+        sizeof(line2),
+        "B%lu E%lu",
+        static_cast<unsigned long>(g_dma2_both_flags_count),
+        static_cast<unsigned long>(g_dma2_error_flags_count));
+
+    brains_oled.Clear();
+    brains_oled.DrawText(0, 0, line0);
+    brains_oled.DrawText(0, 24, line1);
+    brains_oled.DrawText(0, 48, line2);
+    brains_oled.Update();
+    return;
+  }
+
+  int engine = patch_->engine;
+  CONSTRAIN(engine, 0, kMaxEngines - 1);
+
+  char model_label[16];
+  const char* mode_label = ModeLabel(mode_);
+  if (mode_label) {
+    snprintf(model_label, sizeof(model_label), "%s", mode_label);
+  } else {
+    snprintf(model_label, sizeof(model_label), "%s", kEngineLabels[engine]);
+  }
+
+  char patch_label[16];
+  int patch_index = BuildPatchLabel(
+      *patch_,
+      *modulations_,
+      mode_,
+      data_transfer_progress_,
+      patch_label,
+      sizeof(patch_label));
+
+  int16_t scope_samples[128];
+  int16_t triggered_scope_samples[128];
+  const uint32_t scope_frame = g_brains_scope_ready_frame & 1u;
+  __DMB();
+  for (size_t i = 0; i < 128; ++i) {
+    scope_samples[i] = g_brains_scope_frames[scope_frame][i];
+  }
+
+  size_t trigger = 0;
+  for (size_t i = 1; i < 128; ++i) {
+    if (scope_samples[i - 1] < 0 && scope_samples[i] >= 0) {
+      trigger = i;
+      break;
+    }
+  }
+  for (size_t i = 0; i < 128; ++i) {
+    triggered_scope_samples[i] = scope_samples[(trigger + i) & 127u];
+  }
+
+  if (engine == display_last_engine_ &&
+      mode_ == display_last_mode_ &&
+      patch_index == display_last_patch_index_) {
+    brains_oled.Clear();
+    brains_oled.DrawWaveform(triggered_scope_samples, 128, 0, 46);
+    brains_oled.DrawText(0, 48, model_label);
+    brains_oled.DrawTextRight(48, patch_label);
+    brains_oled.Update();
+    return;
+  }
+
+  display_last_engine_ = engine;
+  display_last_mode_ = mode_;
+  display_last_patch_index_ = patch_index;
+
+  brains_oled.Clear();
+  brains_oled.DrawWaveform(triggered_scope_samples, 128, 0, 46);
+  brains_oled.DrawText(0, 48, model_label);
+  brains_oled.DrawTextRight(48, patch_label);
+  brains_oled.Update();
+}
+#endif
 
 void Ui::StartCalibration() {
   mode_ = UI_MODE_CALIBRATION_C1;

@@ -27,6 +27,37 @@ Mutable Instruments' Eurorack Modules.
 * [Warps](http://mutable-instruments.net/modules/warps): Meta-modulator.
 * [Yarns](http://mutable-instruments.net/modules/yarns): MIDI interface.
 
+Building Plaits and Brains
+==========================
+
+The Plaits makefile now owns both the original Plaits build and the Brains
+STM32H750 port. The default target remains original Plaits:
+
+```sh
+make -C plaits
+```
+
+For the Brains port, use the `brains` shortcut or select the hardware profile
+explicitly:
+
+```sh
+make -C plaits brains
+make -C plaits HARDWARE=brains
+```
+
+Brains-specific helper targets are also routed through the main makefile:
+
+```sh
+make -C plaits brains-package
+make -C plaits brains-swd
+make -C plaits brains-flash
+make -C plaits brains-reset
+```
+
+`plaits/makefile.brains` is kept only as a compatibility shim. New work should
+use `plaits/makefile` with `HARDWARE=brains`, so the Brains build settings do
+not drift from the main Plaits build entry point.
+
 License
 =======
 

@@ -30,6 +30,13 @@
 
 namespace plaits {
 
+#if defined(PLAITSHW_BRAINS)
+
+void DebugPort::Init() {
+}
+
+#else
+
 void DebugPort::Init() {
   RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART3, ENABLE);
 	RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOB, ENABLE);
@@ -58,5 +65,7 @@ void DebugPort::Init() {
   
   USART_Cmd(USART3, ENABLE);
 }
+
+#endif  // PLAITSHW_BRAINS
 
 }  // namespace plaits

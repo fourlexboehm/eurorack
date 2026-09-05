@@ -42,8 +42,8 @@ bool Settings::Init() {
   c[CV_ADC_CHANNEL_MODEL].scale = -1.03f;
   c[CV_ADC_CHANNEL_MODEL].normalization_detection_threshold = 0;
   
-  c[CV_ADC_CHANNEL_V_OCT].offset = 25.71;
-  c[CV_ADC_CHANNEL_V_OCT].scale = -60.0f;
+  c[CV_ADC_CHANNEL_V_OCT].offset = 49.05592230f;
+  c[CV_ADC_CHANNEL_V_OCT].scale = -59.67311632f;
   c[CV_ADC_CHANNEL_V_OCT].normalization_detection_threshold = 0;
 
   c[CV_ADC_CHANNEL_FM].offset = 0.0f;

@@ -39,19 +39,19 @@ class AudioDac {
  public:
   AudioDac() { }
   ~AudioDac() { }
-  
+
   typedef struct {
     short l;
     short r;
   } Frame;
-  
+
   typedef void (*FillBufferCallback)(Frame* tx, size_t size);
-  
+
   void Init(int sample_rate, size_t block_size);
   void Start(FillBufferCallback callback);
   void Stop();
   void Fill(size_t offset);
-  
+
   static AudioDac* GetInstance() { return instance_; }
 
  private:
@@ -59,11 +59,11 @@ class AudioDac {
   void InitializeAudioInterface(int sample_rate);
   void InitializeDMA(size_t block_size);
   static AudioDac* instance_;
-  
+
   size_t block_size_;
   FillBufferCallback callback_;
-  
-  Frame tx_dma_buffer_[kMaxCodecBlockSize * 2];
+
+Frame tx_dma_buffer_[kMaxCodecBlockSize * 2];
   
   DISALLOW_COPY_AND_ASSIGN(AudioDac);
 };

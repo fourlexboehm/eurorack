@@ -61,10 +61,17 @@ class CvAdc {
   inline float float_value(CvAdcChannel channel) const {
     return static_cast<float>(value(channel)) / 32768.0f;
   }
+
+#if defined(PLAITSHW_BRAINS)
+  bool jack_patched(CvAdcChannel channel) const;
+#endif
   
  private:
   int channel_map_[CV_ADC_CHANNEL_LAST];
   int16_t values_[CV_ADC_CHANNEL_LAST];
+#if defined(PLAITSHW_BRAINS)
+  int16_t adc2_value_;
+#endif
   
   DISALLOW_COPY_AND_ASSIGN(CvAdc);
 };
