@@ -62,33 +62,13 @@ Prerequisites
    (`make -C plaits` alone still builds original Plaits; `HARDWARE=brains`
    from the repo root works too.)
 
-3. Package a flashable image.
-
-   The bootloader expects a 16-byte header (size + checksum) on every
-   image. The tool that stamps it, `chksum`, lives in the brain_surgery
-   repo, so clone that next to this repo, build the tool with
-   `make -C /path/to/brain_surgery chksum`, then run:
-
-   ```sh
-   make -C plaits brains-package BRAIN_SURGERY_DIR=/path/to/brain_surgery
-   ```
-
-4. Flash it.
-
-   Unplug USB, hold LEFT, plug USB back in, write the `.qspi.bin` image to
-   the device, then press RIGHT to boot.
-
-   Or do steps 3–4 in one go (auto-detects the USB disk;
-   `FLASH_DEVICE=/dev/rdiskX` overrides it):
+3. Package a flashable image and flash.
 
    ```sh
    make -C plaits brains-flash BRAIN_SURGERY_DIR=/path/to/brain_surgery
    ```
-
-`plaits/makefile.brains` is kept only as a compatibility shim. New work should
-use `plaits/makefile` with `HARDWARE=brains`, so the Brains build settings do
-not drift from the main Plaits build entry point.
-
+   On macOS this requires sudo as it uses dd to write to the Brains USB device
+   
 License
 =======
 
